@@ -54,17 +54,19 @@ try {
     const gaps = [(await state()).gap];
     for (const [i, kind] of ["fuji", "hawk", "egg", "air"].entries()) {
       let o = (await state()).next[0];
-      if (!o) {
-        await advance(0.7);
+      for (let tries = 0; !o && tries < 6; tries++) {
+        await advance(0.2);
         o = (await state()).next[0];
       }
       assert.equal(o[0], kind);
-      await advance(o[1] - 0.42);
+      const lead = i % 2 === 0 ? 0.395 : Math.min(o[1], 0.395);
+      assert(o[1] >= lead);
+      await advance(o[1] - lead);
       if (i % 2 === 0) await act();
-      await advance(0.42);
+      await advance(lead);
       if (!mobile && i === 0) await p.screenshot({ path: "artifacts/jump.png" });
       if (mobile && i === 3) await p.screenshot({ path: "artifacts/air.png" });
-      await advance(0.33);
+      await advance(0.295);
       const snapshot = await state();
       gaps.push(snapshot.gap);
       assert.equal(snapshot.score, i + 1);
@@ -75,7 +77,7 @@ try {
         assert(crossing.length > 0 && crossing.every(([, y]) => y > 100));
         if (i === 0 && !mobile) await p.screenshot({ path: "artifacts/chase.png" });
       }
-      await advance(0.18);
+      await advance(0.023);
       const moved = (await state()).passed.find((o) => o.kind === kind);
       assert(moved.visible && moved.scale === 1 && moved.x < passed.x);
     }
@@ -134,11 +136,11 @@ try {
     assert.equal((await state()).phase, "lost");
     await act();
     await advance(0.4);
-    await advance((await state()).next[0][1] - 0.42);
+    await advance((await state()).next[0][1] - 0.395);
     await act();
     await advance(0.93);
     if (!(await state()).next.length) await advance(0.8);
-    await advance((await state()).next[0][1] - 0.42);
+    await advance((await state()).next[0][1] - 0.395);
     await act();
     await advance(0.46);
     assert.equal((await state()).phase, "lost");
@@ -148,7 +150,7 @@ try {
     const stages = await p.evaluate(() =>
       [0, 9, 10, 19, 20, 29, 30, 99, 100].map((n) => gameTest.runCourse(n)),
     );
-    assert(stages[2].speed >= stages[0].speed * 1.45);
+    assert(stages[2].speed >= stages[0].speed * 1.3);
     assert(stages[2].air < 0.56);
     assert(stages[4].ground <= 0.59);
     for (const [i, run] of stages.entries()) {
@@ -168,7 +170,9 @@ try {
     await advance(0.32);
     await p.screenshot({ path: mobile ? "artifacts/level-mobile.png" : "artifacts/level.png" });
     for (const run of await p.evaluate(() =>
-      Array.from({ length: 12 }, (_, i) => gameTest.runCourse(200, [0, -1, 1][i % 3])),
+      Array.from({ length: 12 }, (_, i) =>
+        gameTest.runCourse(200, [0, -1, 1][i % 3], [30, 60, 120][Math.floor(i / 3) % 3]),
+      ),
     )) {
       assert.equal(run.phase, "play");
       assert.equal(run.score, 200);

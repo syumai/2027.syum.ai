@@ -5,20 +5,29 @@ export function levelFor(score) {
 
 // Distances use the same world coordinates as the camera. Durations are seconds.
 const stages = [
-  { speed: 490, cap: 0.7, flight: 0.84, margin: 0.22 },
+  { speed: 545, cap: 0.7, flight: 0.79, margin: 0.18 },
   { speed: 815, cap: 0.9, flight: 0.62, margin: 0.13 },
   { speed: 1030, cap: 1.08, flight: 0.5, margin: 0.09 },
   { speed: 1210, cap: 1.21, flight: 0.43, margin: 0.065 },
   { speed: 1350, cap: 1.29, flight: 0.39, margin: 0.05 },
+  { speed: 1540, cap: 1.44, flight: 0.355, margin: 0.046 },
+  { speed: 1750, cap: 1.59, flight: 0.325, margin: 0.042 },
+  { speed: 1970, cap: 1.74, flight: 0.3, margin: 0.038 },
+  { speed: 2190, cap: 1.88, flight: 0.28, margin: 0.035 },
+  { speed: 2420, cap: 2.0, flight: 0.26, margin: 0.032 },
+  { speed: 2650, cap: 2.1, flight: 0.245, margin: 0.03 },
 ];
 export function pace(level) {
   if (level <= stages.length) return stages[level - 1];
-  const r = 4 / (level - 1);
+  // 100 points starts level 11. Beyond it, approach a bounded endgame.
+  const extra = level - stages.length;
+  const t = extra / (extra + 5);
+  const peak = stages.at(-1);
   return {
-    speed: 1650 - 300 * r,
-    cap: 1.48 - 0.19 * r,
-    flight: 0.33 + 0.06 * r,
-    margin: 0.035 + 0.015 * r,
+    speed: peak.speed + 120 * t,
+    cap: peak.cap + 0.1 * t,
+    flight: peak.flight - 0.01 * t,
+    margin: peak.margin - 0.003 * t,
   };
 }
 export function runningSpeed(level, width) {

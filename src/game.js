@@ -675,7 +675,7 @@ function obstacle(o) {
 let hero, mixer, pose;
 const sheepShadow = shade(68);
 // Lock the duration at takeoff so crossing a level boundary never cuts a jump short.
-let jumpTime = 0.84;
+let jumpTime = pace(1).flight;
 function height() {
   const u = max(0, jump / jumpTime);
   return 4 * 192 * u * (1 - u);
@@ -1096,14 +1096,14 @@ if (TEST)
       ready: !!hero,
       next: things.filter((o) => !o.passed).map((o) => [o.kind, (o.x - X) / speed]),
     }),
-    runCourse(target, offset = 0) {
+    runCourse(target, offset = 0, fps = 120) {
       start();
-      for (let i = 0; i < target * 300 && score < target && phase === "play"; i++) {
+      for (let i = 0; i < target * fps * 3 && score < target && phase === "play"; i++) {
         const upcoming = things.find((o) => o.x > X && altitude(o) === 0);
         const { flight, margin } = pace(level());
         if (upcoming && (upcoming.x - X) / speed <= flight / 2 + offset * margin * 0.4 && jump < 0)
           input();
-        step(1 / 120);
+        for (let j = 0; j < 120 / fps; j++) step(1 / 120);
       }
       return {
         score,
