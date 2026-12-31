@@ -24,8 +24,8 @@ meta.triangles.forEach((n, i) => {
     Uint32Array.from(g.index.array),
     p,
     3,
-    [3000, 420, 400, 650][i] * 3,
-    0.008,
+    [1650, 240, 220, 400][i] * 3,
+    0.014,
   );
   const [map, count] = opt.compactMesh(index);
   const pos = new Float32Array(count * 3);

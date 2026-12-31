@@ -43,6 +43,8 @@ npm run dev
 
 初回のテスト前に `npx playwright install chromium` で Chromium をインストールします。テスト時の画面は `artifacts/` に保存されます。
 
+ビルド後に `node tests/measure.mjs` を実行すると、スタート画面をPC幅とスマホ幅で描画し、FPS、フレーム間隔の90パーセンタイル（ミリ秒）、1フレームあたりの描画回数と三角形数を確認できます。測定値はブラウザの描画環境に依存します。
+
 ## Cloudflare への公開
 
 `npx cf login` で対象アカウントにログインした後、以下を実行します。`cloudflare.config.ts` で公開先に `2027.syum.ai` を指定しています。

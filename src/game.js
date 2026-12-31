@@ -1,5 +1,6 @@
 import { unlock, sounds } from "./effects.js";
 import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import sheepURL from "../assets/sheep.glb?url";
 import foodURL from "../assets/syumai.bin?url";
@@ -36,11 +37,12 @@ function resize() {
   G = H * (H > 1100 ? 0.71 : 0.755);
   X = W * 0.316;
   unit = innerWidth / W;
-  let pixel = min(2, devicePixelRatio, 2450 / innerWidth) * unit;
+  const pixel = min(1.5, devicePixelRatio, 1800 / innerWidth) * unit;
   canvas.width = W * pixel;
   canvas.height = H * pixel;
   c.setTransform(pixel, 0, 0, pixel, 0, 0);
   paintFloor();
+  paintSky();
 }
 
 function oval(x, y, a, b, color, angle = 0) {
@@ -176,8 +178,15 @@ function paintFloor() {
   ctx.fillStyle = shadow;
   ctx.fillRect(0, seam, W, 16);
 }
-function background() {
-  c.clearRect(0, 0, W, H);
+const skyPanel = document.createElement("canvas");
+function paintSky() {
+  const screen = c;
+  const ratio = canvas.width / W;
+  skyPanel.width = canvas.width;
+  skyPanel.height = Math.ceil(G * ratio);
+  c = skyPanel.getContext("2d");
+  c.setTransform(ratio, 0, 0, ratio, 0, 0);
+
   rect(0, 0, W, G, gradient(0, G, "#69cbea", "#a9e4ed", "#ffe3ae"));
   const sx = W * 0.765,
     sy = G * 0.76,
@@ -190,6 +199,11 @@ function background() {
     oval(0, 0, R + 14, R + 14, "#fffbcd66");
     oval(0, 0, R, R, gradient(-R, R * 2, "#ff735d", "#ffb350"));
   });
+  c = screen;
+}
+function background() {
+  c.clearRect(0, 0, W, H);
+  c.drawImage(skyPanel, 0, 0, W, G);
   for (let i = 0; i < 8; i++) {
     const x =
       ((((i * 0.319 * W - scroll * 0.06 - clock * 4) % (W + 410)) + W + 410) % (W + 410)) - 180;
@@ -217,7 +231,7 @@ function background() {
 }
 function logo() {
   const scale = min(W / 704, H / 740, 1.17);
-  at(W / 2, H * (H > 1100 ? 0.232 : 0.19) + sin(clock * 2) * 7, scale, () => {
+  at(W / 2, H * (H > 1100 ? 0.232 : 0.19), scale, () => {
     const two = "M-53 -43 C-48 -102 60 -97 51 -31 Q50 -3 21 19 L-53 75 L55 75";
     const zero = "M0 -82 C-76 -82 -76 80 0 80 C76 80 76 -82 0 -82Z";
     const seven = "M-56 -77 H58 Q5 -16 -20 78";
@@ -254,13 +268,39 @@ for (const [x, y, z, p] of [
 }
 const angle = 0.205;
 let redraw = true;
+// Only the track, characters and jumps need a multisampled WebGL surface.
+const aboveTrack = 392,
+  trackHeight = aboveTrack + 80;
+let renderScale = 1;
+let frames = 0,
+  elapsed = 0;
+// Lower only the 3D resolution on devices missing frames over a sustained interval.
+function sampleFrame(dt) {
+  if (paused || settled() || dt > 0.12) return;
+  elapsed += dt;
+  frames++;
+  if (elapsed < 1) return;
+  const fps = frames / elapsed;
+  const previous = renderScale;
+  if (fps < 43) renderScale = max(0.65, renderScale - 0.18);
+  if (renderScale !== previous) sizeTrack();
+  frames = elapsed = 0;
+}
+function sizeTrack() {
+  const height = trackHeight * unit;
+  const pixelRatio = min(devicePixelRatio, 2, Math.sqrt(1200000 / (innerWidth * height)));
+  renderer.setDrawingBufferSize(innerWidth, height, pixelRatio * renderScale);
+  renderer.domElement.style.height = height + "px";
+  renderer.domElement.style.top = (G - aboveTrack) * unit + "px";
+}
 function fit() {
   redraw = true;
+  renderScale = 1;
+  frames = elapsed = 0;
   const oldX = X;
   resize();
   for (const o of things) o.x += X - oldX;
-  renderer.setPixelRatio(min(devicePixelRatio, 2, 2200 / innerWidth));
-  renderer.setSize(innerWidth, innerHeight);
+  sizeTrack();
   Object.assign(cam, { left: 0, right: W, top: G, bottom: G - H });
   cam.position.set(0, 3000 * sin(angle), 3000 * cos(angle));
   cam.lookAt(0, 0, 0);
@@ -281,7 +321,7 @@ function mesh(g, geo, col, x = 0, y = 0, z = 0) {
   m.position.set(x, y, z);
   return m;
 }
-const sphere = new T.SphereGeometry(1, 24, 16);
+const sphere = new T.SphereGeometry(1, 18, 12);
 function ball(g, col, x, y, z, a, b, d) {
   const m = mesh(g, sphere, col, x, y, z);
   m.scale.set(a, b, d);
@@ -294,14 +334,23 @@ function box(g, col, x, y, z, w, h, d) {
 box(scene, 0xfff4da, 0, -6, 6, 30000, 12, 356);
 box(scene, 0xf3ba70, 0, -17, 6, 30000, 10, 350);
 box(scene, 0xec6652, 0, -31, 6, 30000, 18, 348);
-const marks = [];
+// Reuse one low-poly track detail mesh for the whole row.
+const marks = new T.InstancedMesh(
+  new T.SphereGeometry(1, 10, 6),
+  new T.MeshStandardMaterial({ roughness: 0.74 }),
+  96,
+);
 for (let i = 0; i < 32; i++) {
-  const g = group();
-  ball(g, 0xe6cba9, 0, 0, 108, 19, 1.4, 8);
-  ball(g, 0xe6cba9, 34, 0, 105, 6, 1, 5);
-  ball(g, 0xffe1a0, 34, -31, 181, 5, 5, 2);
-  marks.push(g);
+  for (const [j, [x, y, z, w, h, d, color]] of [
+    [0, 0, 108, 19, 1.4, 8, 0xe6cba9],
+    [34, 0, 105, 6, 1, 5, 0xe6cba9],
+    [34, -31, 181, 5, 5, 2, 0xffe1a0],
+  ].entries()) {
+    marks.setMatrixAt(i * 3 + j, new T.Matrix4().makeScale(w, h, d).setPosition(i * 146 + x, y, z));
+    marks.setColorAt(i * 3 + j, new T.Color(color));
+  }
 }
+scene.add(marks);
 const shadeGeo = new T.CircleGeometry(1, 36);
 function shade(w) {
   const m = new T.Mesh(
@@ -319,7 +368,7 @@ function shade(w) {
   return m;
 }
 function dumplings(food) {
-  const model = new T.Group();
+  const parts = [];
   let offset = 0;
   for (const col of meta.colors) {
     const [n, l] = new Uint32Array(food, offset, 2);
@@ -330,15 +379,36 @@ function dumplings(food) {
     geo.setIndex(new T.BufferAttribute(new Uint32Array(food, offset, l), 1));
     offset += l * 4;
     geo.computeVertexNormals();
-    mesh(model, geo, col);
+    const color = new T.Color(col);
+    const colors = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) color.toArray(colors, 3 * k);
+    geo.setAttribute("color", new T.BufferAttribute(colors, 3));
+    parts.push(geo);
+  }
+  bodies = new T.InstancedMesh(
+    mergeGeometries(parts),
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 }),
+    10,
+  );
+  const shadowMaterial = new T.MeshBasicMaterial({
+    color: 0x634048,
+    transparent: true,
+    opacity: 0.19,
+    depthWrite: false,
+  });
+  shadows = new T.InstancedMesh(shadeGeo, shadowMaterial, 10);
+  for (const batch of [bodies, shadows]) {
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(batch);
   }
   return Array.from({ length: 10 }, () => {
-    const m = model.clone();
-    scene.add(m);
-    return { m, shadow: shade(33) };
+    const shadow = new T.Object3D();
+    shadow.rotation.x = -PI / 2;
+    return { m: new T.Object3D(), shadow };
   });
 }
-let pack;
+let pack, bodies, shadows;
 const settleTime = 0.55;
 function settled() {
   return phase === "lost" && age >= settleTime;
@@ -382,7 +452,13 @@ function flock() {
     );
     shadow.position.set(x, 1, z);
     shadow.scale.set(s * 18, s * 14, 1);
+    m.updateMatrix();
+    shadow.updateMatrix();
+    bodies.setMatrixAt(i, m.matrix);
+    shadows.setMatrixAt(i, shadow.matrix);
   });
+  bodies.instanceMatrix.needsUpdate = true;
+  shadows.instanceMatrix.needsUpdate = true;
 }
 function fuji() {
   const g = new T.Group();
@@ -863,12 +939,23 @@ function celebrate(t) {
   c.restore();
 }
 
+let hudKey;
 function hud() {
-  if (ui.width !== canvas.width || ui.height !== canvas.height) {
-    ui.width = canvas.width;
-    ui.height = canvas.height;
+  const raised = clock - levelUpAt < 1;
+  const key = [phase, paused, score, best, raised, W, H, unit, devicePixelRatio].join(":");
+  // Move the static logo as a compositor layer instead of rasterizing text every frame.
+  ui.style.transform =
+    phase === "title" && !reduced.matches ? "translateY(" + sin(clock * 2) * 7 * unit + "px)" : "";
+  if (key === hudKey && !particles.length) return;
+  hudKey = particles.length ? null : key;
+  const ratio = min(2, devicePixelRatio, 2450 / innerWidth);
+  const w = Math.round(innerWidth * ratio),
+    h = Math.round(innerHeight * ratio);
+  if (ui.width !== w || ui.height !== h) {
+    ui.width = w;
+    ui.height = h;
   }
-  pen.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  pen.setTransform(w / W, 0, 0, h / H, 0, 0);
   pen.clearRect(0, 0, W, H);
   const sky = c;
   c = pen;
@@ -877,7 +964,6 @@ function hud() {
     touch = matchMedia("(pointer:coarse)").matches;
   if (phase === "title") logo();
   if (phase === "play" && !paused) {
-    const raised = clock - levelUpAt < 1;
     at(W / 2, H * 0.15, big, () => {
       text("LEVEL  " + level(), 0, -67, 29, raised ? "#e84723" : "#254e70", 7);
       if (raised) for (const side of [-1, 1]) sparkle(side * 96, -68, 15, "#fff49d");
@@ -915,14 +1001,7 @@ function hud() {
   if (phase !== "play" || paused) {
     const msg = paused ? "再開" : phase === "lost" ? "もう一度" : "スタート";
     const label = touch ? "タップで" + msg : "スペースキー・クリックで" + msg;
-    text(
-      label,
-      W / 2,
-      min(H * 0.925, G + 157 * big) + sin(clock * 3) * 3,
-      min(W / 21, 27 * big),
-      "#21475e",
-      8,
-    );
+    text(label, W / 2, min(H * 0.925, G + 157 * big), min(W / 21, 27 * big), "#21475e", 8);
   }
   c = sky;
 }
@@ -930,19 +1009,20 @@ function hud() {
 function frameCamera() {
   const t = phase === "title" ? 0 : intro && !reduced.matches ? min(1, age / 0.68) : 1;
   const close = 1 - t * t * (3 - 2 * t);
-  const zoom = 1 + close * (min(H / 505, W / 412, 2.5) - 1);
+  const zoom = 1 + close * (min(H / 610, W / 525, 1.52) - 1);
   const center = X + (W * 0.5 + zoom * min(135, W * 0.127) - X) * close;
   cam.left = X - center / zoom;
   cam.right = cam.left + W / zoom;
-  cam.top = (G + 76) / zoom - 76;
-  cam.bottom = cam.top - H / zoom;
+  cam.top = (aboveTrack + 76) / zoom - 76;
+  cam.bottom = cam.top - trackHeight / zoom;
   cam.updateProjectionMatrix();
 }
 function draw() {
   frameCamera();
   background();
   if (phase === "play" && !paused) celebrate(clock - levelUpAt);
-  marks.forEach((m, i) => (m.position.x = i * 146 - (scroll % 146)));
+  marks.position.x = -(scroll % 146);
+  marks.count = min(96, 3 * (Math.ceil(cam.right / 146) + 2));
   flock();
   player();
   things.forEach(obstacle);
@@ -951,6 +1031,7 @@ function draw() {
 }
 let last = 0;
 function frame(t) {
+  sampleFrame((t - last) * 0.001);
   let dt = min(0.08, (t - last) * 0.001);
   last = t;
   if (settled() && !redraw) {

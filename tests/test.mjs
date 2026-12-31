@@ -30,7 +30,7 @@ try {
     const act = () => (mobile ? p.touchscreen.tap(180, 390) : p.keyboard.press("Space"));
     await advance(0.35);
     assert.equal((await state()).pack, 10);
-    assert((await state()).zoom > 1.6);
+    assert((await state()).zoom > 1.25 && (await state()).zoom < 1.55);
     assert.deepEqual((await state()).next, []);
     if (mobile) await p.screenshot({ path: "artifacts/mobile.png" });
     else await p.screenshot({ path: "artifacts/title.png" });
