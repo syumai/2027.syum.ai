@@ -11,7 +11,7 @@ let c = canvas.getContext("2d");
 const { PI, sin, cos, min, max, floor, abs } = Math,
   TAU = PI * 2;
 // Use the same stretch of course ahead of the sheep on every screen.
-const lookahead = 710;
+const lookahead = 635;
 const X = 410.8;
 // Spawn off camera so zoom changes never affect the opening timing.
 const spawnDistance = 984.2;
@@ -275,7 +275,7 @@ for (const [x, y, z, p] of [
 const angle = 0.205;
 let redraw = true;
 // Only the track, characters and jumps need a multisampled WebGL surface.
-const aboveTrack = 392,
+const aboveTrack = 438,
   trackHeight = aboveTrack + 80;
 let renderScale = 1;
 let frames = 0,
@@ -960,7 +960,9 @@ function hud() {
     touch = matchMedia("(pointer:coarse)").matches;
   if (phase === "title") logo();
   if (phase === "play" && !paused) {
-    at(W / 2, H * 0.14, big, () => {
+    // Leave room above the jump apex on short landscape screens.
+    const hudScale = min(1, H / 930);
+    at(W / 2, H * 0.14 * hudScale, big * hudScale, () => {
       text("LEVEL  " + level(), 0, -67, 29, raised ? "#e84723" : "#254e70", 7);
       if (raised) for (const side of [-1, 1]) sparkle(side * 96, -68, 15, "#fff49d");
       text(String(score), 0, 0, 75, "#255177", 12);
@@ -1007,7 +1009,7 @@ function frameCamera() {
     phase === "title" ? 0 : phase === "play" && intro && !reduced.matches ? min(1, age / 0.68) : 1;
   const close = 1 - t * t * (3 - 2 * t);
   // Leave room for the flock on narrow screens and the jump apex on ultrawide ones.
-  const playZoom = min(1.18, W / 940);
+  const playZoom = min(1.29, W / 850);
   const titleZoom = min(H / 610, W / 525, 1.52);
   const zoom = T.MathUtils.lerp(playZoom, titleZoom, close);
   // Interpolate in screen space so the sheep never slides past its final position.

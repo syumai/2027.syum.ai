@@ -54,8 +54,8 @@ try {
     const play = await state();
     assert(intro.zoom > play.zoom);
     assert(intro.playerFraction > play.playerFraction);
-    assert(Math.abs(play.lookahead - 710) < 1e-6);
-    assert(play.zoom >= (mobile ? 0.85 : 1.17));
+    assert(Math.abs(play.lookahead - 635) < 1e-6);
+    assert(play.zoom >= (mobile ? 0.94 : 1.28));
     assert.equal(play.next[0][0], "fuji");
     assert(play.playerFraction > 0.2 && play.playerFraction < 0.4);
     if (mobile) {
