@@ -7,6 +7,7 @@ const server = await createServer({ mode: "game-test", server: { host: "127.0.0.
 await server.listen();
 const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 try {
+  let desktopStages;
   for (const mobile of [false, true]) {
     const p = await b.newPage({
       hasTouch: mobile,
@@ -48,9 +49,29 @@ try {
     assert.equal((await state()).jump, -1);
     assert.equal(await sound.getAttribute("aria-pressed"), "true");
     await advance(0.5);
-    assert((await state()).zoom > 1);
+    const intro = await state();
     await advance(0.2);
-    assert.equal((await state()).zoom, 1);
+    const play = await state();
+    assert(intro.zoom > play.zoom);
+    assert(intro.playerFraction > play.playerFraction);
+    assert(Math.abs(play.lookahead - 889.2) < 1e-6);
+    assert.equal(play.next[0][0], "fuji");
+    assert(play.playerFraction > 0.2 && play.playerFraction < 0.35);
+    if (mobile) {
+      for (const [width, height] of [
+        [844, 390],
+        [768, 1024],
+        [390, 844],
+      ]) {
+        await p.setViewportSize({ width, height });
+        await p.waitForFunction((w) => gameTest.state().viewportWidth === w, width);
+        await advance(0);
+        const rotated = await state();
+        assert(Math.abs(rotated.lookahead - play.lookahead) < 1e-6);
+        assert.deepEqual(rotated.next, play.next);
+        if (width === 844) assert(rotated.zoom > play.zoom);
+      }
+    }
     const gaps = [(await state()).gap];
     for (const [i, kind] of ["fuji", "hawk", "egg", "air"].entries()) {
       let o = (await state()).next[0];
@@ -92,8 +113,8 @@ try {
     assert.equal((await state()).phase, "lost");
     for (let i = 0; i < 7; i++) {
       const { cameraLeft, zoom } = await state();
-      assert.equal(cameraLeft, 0);
-      assert.equal(zoom, 1);
+      assert.equal(cameraLeft, play.cameraLeft);
+      assert.equal(zoom, play.zoom);
       await advance(0.08);
     }
     assert((await state()).gap < 30);
@@ -150,6 +171,8 @@ try {
     const stages = await p.evaluate(() =>
       [0, 9, 10, 19, 20, 29, 30, 99, 100].map((n) => gameTest.runCourse(n)),
     );
+    if (mobile) assert.deepEqual(stages, desktopStages);
+    else desktopStages = stages;
     assert(stages[2].speed >= stages[0].speed * 1.3);
     assert(stages[2].air < 0.56);
     assert(stages[4].ground <= 0.59);

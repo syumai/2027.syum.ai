@@ -1,12 +1,4 @@
-import {
-  levelSize,
-  levelFor,
-  pace,
-  runningSpeed,
-  minimumGap,
-  createSpacing,
-  airRadius,
-} from "./course.js";
+import { levelSize, levelFor, pace, minimumGap, createSpacing, airRadius } from "./course.js";
 import { unlock, sounds } from "./effects.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -18,10 +10,13 @@ const canvas = document.querySelector("canvas");
 let c = canvas.getContext("2d");
 const { PI, sin, cos, min, max, floor, abs } = Math,
   TAU = PI * 2;
+// Use the same stretch of course ahead of the sheep on every screen.
+const courseRight = 1300;
+const X = courseRight * 0.316;
+const spawnDistance = courseRight - X + 95;
 let W,
   H,
   G,
-  X,
   unit,
   clock = 0,
   scroll = 0,
@@ -46,7 +41,6 @@ function resize() {
   W = max(800, (innerWidth / innerHeight) * 820);
   H = (W * innerHeight) / innerWidth;
   G = H * (H > 1100 ? 0.71 : 0.755);
-  X = W * 0.316;
   unit = innerWidth / W;
   const pixel = min(1.5, devicePixelRatio, 1800 / innerWidth) * unit;
   canvas.width = W * pixel;
@@ -308,24 +302,7 @@ function fit() {
   redraw = true;
   renderScale = 1;
   frames = elapsed = 0;
-  const oldX = X,
-    oldWidth = W;
   resize();
-  // Keep the upcoming gaps playable if a rotation raises the speed cap.
-  const stretch =
-    oldWidth && phase === "play"
-      ? Math.max(
-          1,
-          ...[level(), levelFor(spawned)].map(
-            (l) => runningSpeed(l, W) / runningSpeed(l, oldWidth),
-          ),
-        )
-      : 1;
-  for (const o of things) {
-    const distance = o.x - oldX;
-    o.x = X + distance * (distance > 0 ? stretch : 1);
-  }
-  nextDistance *= stretch;
   sizeTrack();
   Object.assign(cam, { left: 0, right: W, top: G, bottom: G - H });
   cam.position.set(0, 3000 * sin(angle), 3000 * cos(angle));
@@ -710,7 +687,7 @@ function burst() {
   for (let i = 0; i < 9; i++)
     particles.push({
       x: X - 36 + Math.random() * 55,
-      y: G - 13,
+      y: -13,
       vx: -Math.random() * 195,
       vy: -Math.random() * 125,
       life: 0.32,
@@ -785,7 +762,7 @@ function start() {
   age = 0;
   spawned = 0;
   spacing = createSpacing();
-  nextDistance = W + 95 - X + runningSpeed(1, W) * 0.28;
+  nextDistance = spawnDistance + pace(1).speed * 0.28;
   buffer = 0;
   particles = [];
   sequence = ["fuji", "hawk", "egg", "air"];
@@ -831,7 +808,7 @@ function step(dt) {
     particles = [];
     return;
   }
-  speed = runningSpeed(level(), W);
+  speed = pace(level()).speed;
   scroll += dt * (phase === "title" ? 155 : speed);
   if (phase === "title") return;
   if (jump >= 0) {
@@ -849,11 +826,11 @@ function step(dt) {
     burst();
   }
   buffer -= dt;
-  while (nextDistance <= W + 95 - X) {
+  while (nextDistance <= spawnDistance) {
     const kind = sequence.shift();
     spawn(kind, X + nextDistance);
     if (!sequence.length) refillSequence(levelFor(spawned + 1));
-    nextDistance += spacing(kind, sequence[0], spawned, W);
+    nextDistance += spacing(kind, sequence[0], spawned);
     spawned++;
   }
   nextDistance -= speed * dt;
@@ -882,7 +859,7 @@ function step(dt) {
       o.passed = true;
     }
   }
-  while (things.length && things[0].x < -110) remove(things.shift());
+  while (things.length && things[0].x < cam.left - 110) remove(things.shift());
   for (const p of particles) {
     p.life -= dt;
     p.x += dt * p.vx;
@@ -895,11 +872,20 @@ const ui = document.createElement("canvas");
 document.body.append(ui);
 const pen = ui.getContext("2d");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// Match the 2D effects to the track without scaling the HUD.
+function trackTransform() {
+  const zoom = W / (cam.right - cam.left);
+  c.translate(0, G + 76);
+  c.scale(zoom, zoom);
+  c.translate(-cam.left, -76);
+}
 function celebrate(t) {
   if (t < 0 || t > 1.35) return;
   c.save();
   c.globalAlpha = min(1, (1.35 - t) / 0.35);
   if (!reduced.matches) {
+    c.save();
+    trackTransform();
     // Keep the approach to the right clear.
     const colors = ["#ff5348", "#ffab01", "#fff9bf", "#19babb", "#ff86b7"];
     for (let i = 0; i < 50; i++) {
@@ -907,19 +893,20 @@ function celebrate(t) {
       if (u < 0) continue;
       const a = i * 2.4;
       const x = X + sin(a) * (75 + u * 260) - u * 99;
-      const y = G - 58 - u * (360 + ((i * 97) % 430)) + 450 * u * u;
-      if (y > G + 50 || x > X + 196) continue;
+      const y = -58 - u * (360 + ((i * 97) % 430)) + 450 * u * u;
+      if (y > 50 || x > X + 196) continue;
       at(x, y, 1, () => rect(-4, -7, 8, 14, colors[i % 5], 1), a + u * 8);
     }
     const r = 83 + min(1, t * 2) * 43;
     for (let i = 0; i < 11; i++) {
       const a = (i * TAU) / 11 + t * 1.7;
       const x = X + r * cos(a),
-        y = G - height() - 60 + r * 0.8 * sin(a);
+        y = -height() - 60 + r * 0.8 * sin(a);
       const size = 11 + 6 * sin(i + t * 11);
       sparkle(x, y, size + 4, "#ffa317");
       sparkle(x, y, size, "#fffde4");
     }
+    c.restore();
   }
   const zoom = reduced.matches ? 1 : min(1, t * 9 + 0.25) + 0.13 * sin(min(PI, t * 14));
   at(W / 2, H / 2, zoom * min(1.14, W / 810), () => {
@@ -962,7 +949,12 @@ function hud() {
   pen.clearRect(0, 0, W, H);
   const sky = c;
   c = pen;
-  for (const p of particles) oval(p.x, p.y, 26 * p.life, 23 * p.life, "#fffef6cd");
+  if (particles.length) {
+    c.save();
+    trackTransform();
+    for (const p of particles) oval(p.x, p.y, 26 * p.life, 23 * p.life, "#fffef6cd");
+    c.restore();
+  }
   const big = min(1.55, H / 810),
     touch = matchMedia("(pointer:coarse)").matches;
   if (phase === "title") logo();
@@ -1013,10 +1005,18 @@ function frameCamera() {
   const t =
     phase === "title" ? 0 : phase === "play" && intro && !reduced.matches ? min(1, age / 0.68) : 1;
   const close = 1 - t * t * (3 - 2 * t);
-  const zoom = 1 + close * (min(H / 610, W / 525, 1.52) - 1);
-  const center = X + (W * 0.5 + zoom * min(161, W * 0.15) - X) * close;
-  cam.left = X - center / zoom;
-  cam.right = cam.left + W / zoom;
+  // Leave room for the flock on narrow screens and the jump apex on ultrawide ones.
+  const playZoom = min(1.06, W / T.MathUtils.clamp(W, 1160, 1460));
+  const titleZoom = min(H / 610, W / 525, 1.52);
+  const zoom = T.MathUtils.lerp(playZoom, titleZoom, close);
+  // Interpolate in screen space so the sheep never slides past its final position.
+  const ahead = T.MathUtils.lerp(
+    (courseRight - X) * playZoom,
+    W / 2 - titleZoom * min(161, W * 0.15),
+    close,
+  );
+  cam.right = X + ahead / zoom;
+  cam.left = cam.right - W / zoom;
   cam.top = (aboveTrack + 76) / zoom - 76;
   cam.bottom = cam.top - trackHeight / zoom;
   cam.updateProjectionMatrix();
@@ -1025,8 +1025,8 @@ function draw() {
   frameCamera();
   background();
   if (phase === "play" && !paused) celebrate(clock - levelUpAt);
-  marks.position.x = -(scroll % 146);
-  marks.count = min(96, 3 * (Math.ceil(cam.right / 146) + 2));
+  marks.position.x = floor(cam.left / 146) * 146 - (scroll % 146);
+  marks.count = min(96, 3 * (Math.ceil((cam.right - marks.position.x) / 146) + 1));
   flock();
   player();
   things.forEach(obstacle);
@@ -1082,6 +1082,9 @@ if (TEST)
       pack: pack?.length,
       zoom: W / (cam.right - cam.left),
       cameraLeft: cam.left,
+      viewportWidth: Math.round(W * unit),
+      lookahead: cam.right - X,
+      playerFraction: (X - cam.left) / (cam.right - cam.left),
       gap: pack && X - Math.max(...pack.map(({ m }) => m.position.x)),
       pursuers: pack?.map(({ m }) => [m.position.x, m.position.y]),
       passed: things
@@ -1101,18 +1104,19 @@ if (TEST)
       for (let i = 0; i < target * fps * 3 && score < target && phase === "play"; i++) {
         const upcoming = things.find((o) => o.x > X && altitude(o) === 0);
         const { flight, margin } = pace(level());
-        if (upcoming && (upcoming.x - X) / speed <= flight / 2 + offset * margin * 0.4 && jump < 0)
-          input();
+        // Hit the frame nearest to the target instead of always rounding late.
+        const lead = flight / 2 + offset * margin * 0.4;
+        if (upcoming && (upcoming.x - X) / speed <= lead + 0.5 / fps && jump < 0) input();
         for (let j = 0; j < 120 / fps; j++) step(1 / 120);
       }
       return {
         score,
         phase,
-        speed: runningSpeed(level(), W),
+        speed: pace(level()).speed,
         flight: pace(level()).flight,
         level: level(),
-        ground: minimumGap("fuji", "egg", level(), W),
-        air: minimumGap("hawk", "fuji", level(), W),
+        ground: minimumGap("fuji", "egg", level()),
+        air: minimumGap("hawk", "fuji", level()),
       };
     },
     advance(seconds) {
