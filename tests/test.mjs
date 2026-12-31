@@ -51,6 +51,7 @@ try {
     assert((await state()).zoom > 1);
     await advance(0.2);
     assert.equal((await state()).zoom, 1);
+    const gaps = [(await state()).gap];
     for (const [i, kind] of ["fuji", "hawk", "egg", "air"].entries()) {
       let o = (await state()).next[0];
       if (!o) {
@@ -65,6 +66,7 @@ try {
       if (mobile && i === 3) await p.screenshot({ path: "artifacts/air.png" });
       await advance(0.33);
       const snapshot = await state();
+      gaps.push(snapshot.gap);
       assert.equal(snapshot.score, i + 1);
       const passed = snapshot.passed.find((o) => o.kind === kind);
       assert(passed.visible && passed.scale === 1 && passed.x > 0);
@@ -77,11 +79,22 @@ try {
       const moved = (await state()).passed.find((o) => o.kind === kind);
       assert(moved.visible && moved.scale === 1 && moved.x < passed.x);
     }
+    assert(Math.min(...gaps) > 125);
+    assert(Math.max(...gaps) - Math.min(...gaps) > 12);
     assert.deepEqual((await state()).counts, { fuji: 1, hawk: 1, egg: 2 });
     await p.keyboard.press("Escape");
     assert((await state()).paused);
     await act();
-    await advance(12);
+    // Sample the first catch before the result animation has finished.
+    for (let i = 0; i < 100 && (await state()).phase === "play"; i++) await advance(0.09);
+    assert.equal((await state()).phase, "lost");
+    for (let i = 0; i < 7; i++) {
+      const { cameraLeft, zoom } = await state();
+      assert.equal(cameraLeft, 0);
+      assert.equal(zoom, 1);
+      await advance(0.08);
+    }
+    assert((await state()).gap < 30);
     assert.equal((await state()).phase, "lost");
     const { counts, score, best } = await state();
     assert.equal(best, score);

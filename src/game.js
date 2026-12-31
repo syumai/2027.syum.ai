@@ -415,20 +415,23 @@ function settled() {
 }
 function flock() {
   const caught = phase === "lost";
-  const motion = caught ? max(0, 1 - age / settleTime) ** 2 : 1;
-  const chase = 1 - motion;
+  const progress = caught ? min(1, age / settleTime) : 0;
+  const motion = 1 - progress * progress * (3 - 2 * progress);
+  const scale = min(1.16, W / 1220);
+  // A slow, shared change of pace under the individual hops.
+  const sway = reduced.matches ? 0 : 24 * sin(clock * 1.6) + 7 * sin(clock * 2.7);
+  const gap = 118 + (58 + sway) * scale;
   pack.forEach(({ m, shadow }, i) => {
     const row = i < 4 ? 0 : i < 7 ? 1 : 2,
       j = i - [0, 4, 7][row];
     const rate = 1.48 + (i % 4) * 0.085;
     const t = (clock * rate + i * 0.371) % 1;
-    const scale = min(1.16, W / 1220),
-      s = (1.46 + row * 0.13) * scale;
-    const x =
-      X -
-      (115 + (j * 69 + (row === 1 ? 34 : 0)) * scale) +
-      sin(clock * 4 + i) * 6 * motion +
-      chase * (row === 2 ? 51 : 95);
+    const s = (1.46 + row * 0.13) * scale;
+    const offset = (j * 69 + (row === 1 ? 34 : 0)) * scale;
+    const restGap = offset + (row === 2 ? 64 : 20);
+    const x = caught
+      ? X - T.MathUtils.lerp(restGap, pack[i].landingGap, motion)
+      : X - gap - offset + sin(clock * 4 + i) * 6;
     const z = -134 + row * 121;
     const bounce = 4 * t * (1 - t) * (34 + (i % 3) * 17);
     // Each pursuer reaches the apex when the obstacle is directly below it.
@@ -670,8 +673,9 @@ function player() {
     hero.position.y = 5 * a * a;
   }
   if (phase === "lost") {
-    hero.rotation.z = min(1, age * 5) * 0.48;
-    hero.position.y = max(0, h - 1000 * age * age) + 12;
+    const tilt = T.MathUtils.smoothstep(age, 0, 0.24);
+    hero.rotation.z = tilt * 0.48;
+    hero.position.y = max(0, h - 1000 * age * age) + 12 * tilt;
   } else hero.rotation.z = 0;
   sheepShadow.position.set(X, 1, 0);
   sheepShadow.material.opacity = 0.22 - h * 0.00075;
@@ -861,7 +865,10 @@ function step(dt) {
     o.x -= speed * dt;
     if (!o.passed && hit(o)) {
       countEncounter(o.kind);
-      for (const member of pack) member.landingHeight = member.m.position.y;
+      for (const member of pack) {
+        member.landingHeight = member.m.position.y;
+        member.landingGap = X - member.m.position.x;
+      }
       phase = "lost";
       age = 0;
       best = max(best, score);
@@ -1007,10 +1014,11 @@ function hud() {
 }
 // Keep the front edge of the track aligned with the painted panel during the pullback.
 function frameCamera() {
-  const t = phase === "title" ? 0 : intro && !reduced.matches ? min(1, age / 0.68) : 1;
+  const t =
+    phase === "title" ? 0 : phase === "play" && intro && !reduced.matches ? min(1, age / 0.68) : 1;
   const close = 1 - t * t * (3 - 2 * t);
   const zoom = 1 + close * (min(H / 610, W / 525, 1.52) - 1);
-  const center = X + (W * 0.5 + zoom * min(135, W * 0.127) - X) * close;
+  const center = X + (W * 0.5 + zoom * min(161, W * 0.15) - X) * close;
   cam.left = X - center / zoom;
   cam.right = cam.left + W / zoom;
   cam.top = (aboveTrack + 76) / zoom - 76;
@@ -1077,6 +1085,8 @@ if (TEST)
       best,
       pack: pack?.length,
       zoom: W / (cam.right - cam.left),
+      cameraLeft: cam.left,
+      gap: pack && X - Math.max(...pack.map(({ m }) => m.position.x)),
       pursuers: pack?.map(({ m }) => [m.position.x, m.position.y]),
       passed: things
         .filter((o) => o.passed)
