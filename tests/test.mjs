@@ -54,9 +54,10 @@ try {
     const play = await state();
     assert(intro.zoom > play.zoom);
     assert(intro.playerFraction > play.playerFraction);
-    assert(Math.abs(play.lookahead - 889.2) < 1e-6);
+    assert(Math.abs(play.lookahead - 710) < 1e-6);
+    assert(play.zoom >= (mobile ? 0.85 : 1.17));
     assert.equal(play.next[0][0], "fuji");
-    assert(play.playerFraction > 0.2 && play.playerFraction < 0.35);
+    assert(play.playerFraction > 0.2 && play.playerFraction < 0.4);
     if (mobile) {
       for (const [width, height] of [
         [844, 390],
@@ -85,7 +86,8 @@ try {
       await advance(o[1] - lead);
       if (i % 2 === 0) await act();
       await advance(lead);
-      if (!mobile && i === 0) await p.screenshot({ path: "artifacts/jump.png" });
+      if (i === 0)
+        await p.screenshot({ path: mobile ? "artifacts/mobile-jump.png" : "artifacts/jump.png" });
       if (mobile && i === 3) await p.screenshot({ path: "artifacts/air.png" });
       await advance(0.295);
       const snapshot = await state();
