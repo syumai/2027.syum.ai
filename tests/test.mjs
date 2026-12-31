@@ -149,8 +149,8 @@ try {
       [0, 9, 10, 19, 20, 29, 30, 99, 100].map((n) => gameTest.runCourse(n)),
     );
     assert(stages[2].speed >= stages[0].speed * 1.45);
-    assert(stages[2].air < stages[0].air / 2);
-    assert(stages[4].ground < stages[0].ground / 2);
+    assert(stages[2].air < 0.56);
+    assert(stages[4].ground <= 0.59);
     for (const [i, run] of stages.entries()) {
       assert.equal(run.level, [1, 1, 2, 2, 3, 3, 4, 10, 11][i]);
       if (!i) continue;
@@ -168,7 +168,7 @@ try {
     await advance(0.32);
     await p.screenshot({ path: mobile ? "artifacts/level-mobile.png" : "artifacts/level.png" });
     for (const run of await p.evaluate(() =>
-      Array.from({ length: 12 }, () => gameTest.runCourse(200)),
+      Array.from({ length: 12 }, (_, i) => gameTest.runCourse(200, [0, -1, 1][i % 3])),
     )) {
       assert.equal(run.phase, "play");
       assert.equal(run.score, 200);

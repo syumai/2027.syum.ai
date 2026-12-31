@@ -9,7 +9,7 @@
     "fmt": "vp fmt",
     "lint": "vp lint",
     "check": "vp check",
-    "test": "vp build && node tests/test.mjs && node tests/shots.mjs",
+    "test": "vp build && node tests/spacing.mjs && node tests/test.mjs && node tests/shots.mjs",
     "deploy:check": "npm run check && npm test && cf deploy dist --dry-run",
     "deploy": "vp build && cf deploy dist"
   },

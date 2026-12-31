@@ -1,3 +1,12 @@
+import {
+  levelSize,
+  levelFor,
+  pace,
+  runningSpeed,
+  minimumGap,
+  createSpacing,
+  airRadius,
+} from "./course.js";
 import { unlock, sounds } from "./effects.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -25,7 +34,9 @@ let W,
   things = [],
   particles = [],
   speed = 0,
-  next = 0,
+  nextDistance = 0,
+  spawned = 0,
+  spacing,
   sequence = [],
   paused = false;
 try {
@@ -297,9 +308,24 @@ function fit() {
   redraw = true;
   renderScale = 1;
   frames = elapsed = 0;
-  const oldX = X;
+  const oldX = X,
+    oldWidth = W;
   resize();
-  for (const o of things) o.x += X - oldX;
+  // Keep the upcoming gaps playable if a rotation raises the speed cap.
+  const stretch =
+    oldWidth && phase === "play"
+      ? Math.max(
+          1,
+          ...[level(), levelFor(spawned)].map(
+            (l) => runningSpeed(l, W) / runningSpeed(l, oldWidth),
+          ),
+        )
+      : 1;
+  for (const o of things) {
+    const distance = o.x - oldX;
+    o.x = X + distance * (distance > 0 ? stretch : 1);
+  }
+  nextDistance *= stretch;
   sizeTrack();
   Object.assign(cam, { left: 0, right: W, top: G, bottom: G - H });
   cam.position.set(0, 3000 * sin(angle), 3000 * cos(angle));
@@ -439,7 +465,7 @@ function flock() {
     if (phase === "play") {
       for (const o of things) {
         if (altitude(o) > 0) continue;
-        const reach = max(158, speed * pace()[2] * 0.32);
+        const reach = max(158, speed * pace(level()).flight * 0.32);
         const distance = (o.x - x) / reach;
         const peak = (o.kind === "fuji" ? 148 : 142) + row * 11 + (i % 3) * 5;
         h = max(h, peak * (1 - distance * distance));
@@ -693,42 +719,11 @@ function burst() {
 const result = document.querySelector("#result");
 const share = document.querySelector("#share");
 let counts;
-const levelSize = 10;
 function level() {
-  return 1 + floor(score / levelSize);
+  return levelFor(score);
 }
-// Speed, narrow-screen speed cap (screen widths/sec), flight time,
-// minimum seconds after ground and flying obstacles, timing variation.
-const stages = [
-  [490, 0.7, 0.84, 1.36, 1.36, 0.24],
-  [815, 0.9, 0.62, 0.76, 0.53, 0.19],
-  [1030, 1.08, 0.5, 0.58, 0.395, 0.155],
-  [1210, 1.21, 0.43, 0.49, 0.34, 0.13],
-  [1350, 1.29, 0.39, 0.44, 0.3, 0.11],
-];
-function pace() {
-  const n = level() - 1;
-  if (n < stages.length) return stages[n];
-  // Keep tightening the timing while retaining room for a landing.
-  const r = 4 / n;
-  return [
-    1650 - 300 * r,
-    1.48 - 0.19 * r,
-    0.33 + 0.06 * r,
-    0.365 + 0.075 * r,
-    0.25 + 0.05 * r,
-    0.08 + 0.03 * r,
-  ];
-}
-function runningSpeed() {
-  const [base, cap] = pace();
-  return min(base, W * cap);
-}
-function minimumGap(kind) {
-  return pace()[kind === "fuji" || kind === "egg" ? 3 : 4];
-}
-function refillSequence() {
-  if (level() === 1) {
+function refillSequence(forLevel) {
+  if (forLevel === 1) {
     sequence = ["egg", "air", "hawk", "fuji"];
     for (let j = 3; j > 0; j--) {
       const k = floor(Math.random() * (j + 1));
@@ -738,7 +733,7 @@ function refillSequence() {
   }
   // Pair fly-unders with immediate jumps, then introduce uneven runs of jumps.
   const patterns =
-    level() === 2
+    forLevel === 2
       ? ["AGAG", "GAGG", "AGGA", "GAAG"]
       : ["AGGAG", "GAGAG", "AGGGA", "GGAAG", "AAGAG", "GAGGA"];
   const pattern = patterns[floor(Math.random() * patterns.length)];
@@ -788,7 +783,9 @@ function start() {
   levelUpAt = -Infinity;
   jump = -1;
   age = 0;
-  next = 0.28;
+  spawned = 0;
+  spacing = createSpacing();
+  nextDistance = W + 95 - X + runningSpeed(1, W) * 0.28;
   buffer = 0;
   particles = [];
   sequence = ["fuji", "hawk", "egg", "air"];
@@ -824,9 +821,7 @@ function hit(o) {
     alt = altitude(o);
   if (o.kind === "fuji") return dx < 89 && h < 76 - max(0, dx - 49) * 1.45;
   if (o.kind === "egg") return dx < 65 && h < 81;
-  return (
-    dx < (o.kind === "hawk" ? 79 : 63) && h + 87 > alt && h < alt + (o.kind === "air" ? 86 : 72)
-  );
+  return dx < airRadius[o.kind] && h + 87 > alt && h < alt + (o.kind === "air" ? 86 : 72);
 }
 function step(dt) {
   if (settled()) return;
@@ -836,7 +831,7 @@ function step(dt) {
     particles = [];
     return;
   }
-  speed = runningSpeed();
+  speed = runningSpeed(level(), W);
   scroll += dt * (phase === "title" ? 155 : speed);
   if (phase === "title") return;
   if (jump >= 0) {
@@ -847,20 +842,21 @@ function step(dt) {
     }
   }
   if (buffer > 0 && jump < 0) {
-    jumpTime = pace()[2];
+    jumpTime = pace(level()).flight;
     jump = 0;
     sounds.jump();
     buffer = 0;
     burst();
   }
   buffer -= dt;
-  next -= dt;
-  if (next <= 0) {
-    if (!sequence.length) refillSequence();
+  while (nextDistance <= W + 95 - X) {
     const kind = sequence.shift();
-    spawn(kind, W + 95);
-    next = minimumGap(kind) + Math.random() * pace()[5];
+    spawn(kind, X + nextDistance);
+    if (!sequence.length) refillSequence(levelFor(spawned + 1));
+    nextDistance += spacing(kind, sequence[0], spawned, W);
+    spawned++;
   }
+  nextDistance -= speed * dt;
   for (const o of things) {
     o.x -= speed * dt;
     if (!o.passed && hit(o)) {
@@ -1100,21 +1096,23 @@ if (TEST)
       ready: !!hero,
       next: things.filter((o) => !o.passed).map((o) => [o.kind, (o.x - X) / speed]),
     }),
-    runCourse(target) {
+    runCourse(target, offset = 0) {
       start();
       for (let i = 0; i < target * 300 && score < target && phase === "play"; i++) {
         const upcoming = things.find((o) => o.x > X && altitude(o) === 0);
-        if (upcoming && (upcoming.x - X) / speed <= pace()[2] / 2 && jump < 0) input();
+        const { flight, margin } = pace(level());
+        if (upcoming && (upcoming.x - X) / speed <= flight / 2 + offset * margin * 0.4 && jump < 0)
+          input();
         step(1 / 120);
       }
       return {
         score,
         phase,
-        speed: runningSpeed(),
-        flight: pace()[2],
+        speed: runningSpeed(level(), W),
+        flight: pace(level()).flight,
         level: level(),
-        ground: minimumGap("fuji"),
-        air: minimumGap("air"),
+        ground: minimumGap("fuji", "egg", level(), W),
+        air: minimumGap("hawk", "fuji", level(), W),
       };
     },
     advance(seconds) {
