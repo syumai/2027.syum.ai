@@ -424,7 +424,12 @@ function flock() {
   const scale = min(1.16, W / 1220);
   // A slow, shared change of pace under the individual hops.
   const sway = reduced.matches ? 0 : 24 * sin(clock * 1.6) + 7 * sin(clock * 2.7);
-  const gap = 118 + (58 + sway) * scale;
+  // Keep the front rows in view when little of the track fits behind the sheep.
+  const gap = T.MathUtils.lerp(
+    124 + sway * 0.36,
+    118 + (58 + sway) * scale,
+    T.MathUtils.smoothstep(W, 800, 1150),
+  );
   pack.forEach(({ m, shadow }, i) => {
     const row = i < 4 ? 0 : i < 7 ? 1 : 2,
       j = i - [0, 4, 7][row];
@@ -738,8 +743,9 @@ function showResult() {
   const intent = new URL("https://x.com/intent/tweet");
   intent.searchParams.set(
     "text",
-    `2027年の初夢は、${fuji}富士 ${hawk}鷹 ${egg}なすび！
-スコアは${score}点でした 🐑
+    `🎍 2027年の初夢は… 🐑💨
+🗻 ${fuji}富士　🦅 ${hawk}鷹　🍆 ${egg}なすび
+🏆 ${score}点　✨ レベル${level()}
 #syumai2027`,
   );
   if (

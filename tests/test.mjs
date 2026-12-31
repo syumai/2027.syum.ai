@@ -104,8 +104,11 @@ try {
       const moved = (await state()).passed.find((o) => o.kind === kind);
       assert(moved.visible && moved.scale === 1 && moved.x < passed.x);
     }
-    assert(Math.min(...gaps) > 125);
-    assert(Math.max(...gaps) - Math.min(...gaps) > 12);
+    if (mobile) {
+      assert(Math.min(...gaps) > 105);
+      assert(Math.max(...gaps) < 142);
+    } else assert(Math.min(...gaps) > 125);
+    assert(Math.max(...gaps) - Math.min(...gaps) > (mobile ? 7 : 12));
     assert.deepEqual((await state()).counts, { fuji: 1, hawk: 1, egg: 2 });
     await p.keyboard.press("Escape");
     assert((await state()).paused);
@@ -138,9 +141,13 @@ try {
     assert(
       url.searchParams
         .get("text")
-        .includes(`${counts.fuji}富士 ${counts.hawk}鷹 ${counts.egg}なすび`),
+        .includes(`🗻 ${counts.fuji}富士　🦅 ${counts.hawk}鷹　🍆 ${counts.egg}なすび`),
     );
-    assert(url.searchParams.get("text").includes(score + "点"));
+    assert(
+      url.searchParams
+        .get("text")
+        .includes(`🏆 ${score}点　✨ レベル${1 + Math.floor(score / 10)}`),
+    );
     await p.context().route("https://x.com/**", (r) => r.fulfill({ body: "mock" }));
     const popup = p.waitForEvent("popup", { timeout: 4000 });
     if (mobile) await link.tap();
