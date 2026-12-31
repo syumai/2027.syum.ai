@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.DS_Store
+.dev.vars*
+.env*
+generated_images/
+.cloudflare/
+*.tsbuildinfo
+assets/syumai.bin
+artifacts/

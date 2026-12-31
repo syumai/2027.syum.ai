@@ -1,0 +1,30 @@
+{
+  "name": "2027.syum.ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "fmt": "vp fmt",
+    "lint": "vp lint",
+    "check": "vp check",
+    "test": "vp build && node tests/test.mjs && node tests/shots.mjs",
+    "deploy:check": "npm run check && npm test && cf deploy dist --dry-run",
+    "deploy": "vp build && cf deploy dist"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "cf": "1.4.0",
+    "meshoptimizer": "1.3.0",
+    "playwright": "1.66.1",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
+  },
+  "overrides": {
+    "vite": "$vite",
+    "vitest": "5.1.2"
+  }
+}
