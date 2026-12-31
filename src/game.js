@@ -745,7 +745,7 @@ function showResult() {
     "text",
     `🎍 2027年の初夢は… 🐑💨
 🗻 ${fuji}富士　🦅 ${hawk}鷹　🍆 ${egg}なすび
-🏆 ${score}点　✨ レベル${level()}
+🏆 合計${score}点　✨ レベル${level()}
 #syumai2027`,
   );
   if (

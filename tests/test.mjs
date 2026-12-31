@@ -146,7 +146,7 @@ try {
     assert(
       url.searchParams
         .get("text")
-        .includes(`🏆 ${score}点　✨ レベル${1 + Math.floor(score / 10)}`),
+        .includes(`🏆 合計${score}点　✨ レベル${1 + Math.floor(score / 10)}`),
     );
     await p.context().route("https://x.com/**", (r) => r.fulfill({ body: "mock" }));
     const popup = p.waitForEvent("popup", { timeout: 4000 });
